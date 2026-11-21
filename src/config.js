@@ -21,7 +21,7 @@ const OPTIONAL = [
   "PORT",
 ];
 
-export const DEFAULT_SCOPES = "repo workflow";
+export const DEFAULT_SCOPES = "repo";
 
 /** Nạp cấu hình từ một object env. Ném lỗi nếu thiếu biến bắt buộc. */
 export function configure(env) {

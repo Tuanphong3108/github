@@ -132,6 +132,8 @@ export const CORE_TOOLS = [
       ref: { type: "string", description: "Branch, tag or commit SHA. Defaults to the default branch." },
       start_line: { type: "integer", description: "1-based first line to return (optional)." },
       end_line: { type: "integer", description: "1-based last line to return (optional)." },
+      lines: { type: "array", items: { type: "integer" }, description: "Optional 1-based line numbers to read (overrides start_line/end_line)." },
+      line_numbers: { type: "boolean", description: "Prefix returned lines with 1-based line numbers (default true when start_line/end_line/lines are used, or when requested)." },
       max_chars: { type: "integer", description: "Truncate output after N characters, default 100000." },
       as_base64: { type: "boolean", description: "Return base64 instead of text (for binary files)." },
     },
@@ -152,16 +154,57 @@ export const CORE_TOOLS = [
       }
       if (binary) return { ...meta, binary: true, note: "Binary file — call again with as_base64=true." };
       let text = buf.toString("utf8");
-      let lines = null;
-      if (a.start_line || a.end_line) {
-        const all = text.split("\n");
-        lines = all.length;
-        text = all.slice(Math.max((a.start_line || 1) - 1, 0), a.end_line || all.length).join("\n");
+      const all = text.split(/\r?\n/);
+      const total_lines = all.length;
+      const hasLineFilter = Array.isArray(a.lines) || a.start_line !== undefined || a.end_line !== undefined;
+      const showLineNumbers = a.line_numbers !== undefined ? !!a.line_numbers : hasLineFilter;
+      let selected_lines = null;
+
+      if (Array.isArray(a.lines) && a.lines.length > 0) {
+        const picked = [...new Set(a.lines)]
+          .map((n) => Number(n))
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= total_lines);
+        selected_lines = picked;
+        text = picked
+          .map((lineNum) => (showLineNumbers ? `${lineNum}: ${all[lineNum - 1]}` : all[lineNum - 1]))
+          .join("\n");
+      } else if (hasLineFilter) {
+        const start = Math.max(Number(a.start_line) || 1, 1);
+        const end = a.end_line !== undefined ? Math.min(Number(a.end_line), total_lines) : total_lines;
+        if (start > end || total_lines === 0) {
+          text = "";
+          selected_lines = [];
+        } else {
+          const sliceNums = [];
+          const outLines = [];
+          for (let lineNum = start; lineNum <= end; lineNum++) {
+            sliceNums.push(lineNum);
+            outLines.push(showLineNumbers ? `${lineNum}: ${all[lineNum - 1]}` : all[lineNum - 1]);
+          }
+          selected_lines = sliceNums;
+          text = outLines.join("\n");
+        }
+      } else if (showLineNumbers) {
+        text = all.map((line, idx) => `${idx + 1}: ${line}`).join("\n");
       }
+
       const max = a.max_chars || 100000;
       const truncated = text.length > max;
       if (truncated) text = text.slice(0, max);
-      return { _blocks: [{ type: "text", text: JSON.stringify({ ...meta, total_lines: lines ?? undefined, truncated }) }, { type: "text", text }] };
+      return {
+        _blocks: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              ...meta,
+              total_lines,
+              ...(selected_lines ? { selected_lines, line_count: selected_lines.length } : {}),
+              truncated,
+            }),
+          },
+          { type: "text", text },
+        ],
+      };
     },
     { readOnlyHint: true },
   ),

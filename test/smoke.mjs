@@ -318,6 +318,27 @@ try {
   assert.equal(rd.content[1].text, "# hello\n");
   ok("read_file");
 
+  /* --- read_file & list_files theo mốc thời gian `at` --- */
+  const cOldTime = mkCommit(mkTree(new Map([["README.md", mkBlob(b64("# v1 feb\n"))], ["old.txt", mkBlob(b64("past"))]])), [refs.get("main")], "feb snapshot", "2026-02-14T14:00:00Z");
+  const cNewTime = mkCommit(mkTree(new Map([["README.md", mkBlob(b64("# v2 nov\n"))]])), [cOldTime], "nov snapshot", "2026-11-20T10:00:00Z");
+  refs.set("main", cNewTime);
+
+  const rdAt = await call("read_file", { ...R, path: "README.md", at: "2026-02-15" });
+  assert.equal(rdAt.content[1].text, "# v1 feb\n");
+  const rdAtMeta = JSON.parse(rdAt.content[0].text);
+  assert.equal(rdAtMeta.ref, cOldTime);
+  assert.equal(rdAtMeta.resolved_commit.sha, cOldTime);
+  assert.equal(rdAtMeta.resolved_commit.message, "feb snapshot");
+
+  const lfAt = data(await call("list_files", { ...R, at: "2026-02-15", recursive: true }));
+  assert.equal(lfAt.commit, cOldTime);
+  assert.deepEqual(lfAt.entries.map((e) => e.path).sort(), ["README.md", "old.txt"]);
+
+  const rdMissingAt = await call("read_file", { ...R, path: "README.md", at: "2025-01-01" });
+  assert.equal(rdMissingAt.isError, true);
+  assert.match(text(rdMissingAt), /No commits found/);
+  ok("read_file & list_files theo mốc thời gian `at`");
+
   const cf = await call("create_file", { ...R, path: "docs/a.md", content: "A" });
   assert.ok(!cf.isError, text(cf));
   assert.equal((await call("create_file", { ...R, path: "docs/a.md", content: "again" })).isError, true);

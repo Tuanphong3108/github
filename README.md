@@ -20,8 +20,8 @@ Chia 4 nhóm, bật/tắt bằng biến `TOOL_GROUPS` (xem bên dưới). Mặc 
 | `list_repos` | Liệt kê repository (của bạn, cộng tác, hoặc của 1 org) |
 | `fork_repo` | Fork repo của người khác về tài khoản của bạn (hoặc org) để tạo PR từ fork |
 | `create_repo` | Tạo repository mới (của bạn hoặc trong org). Mặc định **private** và có README |
-| `list_files` | Duyệt cây thư mục (1 cấp hoặc `recursive`) |
-| `read_file` | Đọc nội dung file (hỗ trợ `start_line`/`end_line`, file > 1MB, binary base64) |
+| `list_files` | Duyệt cây thư mục (1 cấp hoặc `recursive`, hỗ trợ `at` để xem cây thư mục tại một thời điểm) |
+| `read_file` | Đọc nội dung file (hỗ trợ `at` theo ngày/giờ, `start_line`/`end_line`, file > 1MB, binary base64) |
 | `create_file` | Tạo file, commit thẳng lên branch (chạy được cả repo rỗng) |
 | `update_file` | **Ghi đè toàn bộ** nội dung file (tự lấy `sha` nếu không truyền) |
 | `edit_file` | Sửa **một đoạn** của file text bằng cách thay chuỗi cũ → chuỗi mới (nhiều edit tuần tự trong 1 commit, `replace_all`, `dry_run`). Chỉ commit trên đúng phiên bản file đã đọc nên không đè lên thay đổi của người khác |

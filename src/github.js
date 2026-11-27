@@ -54,6 +54,57 @@ export async function defaultBranch(t, a) {
   return r.default_branch;
 }
 
+/**
+ * Chuẩn hoá mốc thời gian `at` về ISO 8601 UTC.
+ * Nếu chỉ truyền ngày YYYY-MM-DD (không có phần giờ), tự động mở rộng tới cuối ngày đó theo giờ VN (+07:00)
+ * để không bỏ sót các commit trong ngày được hỏi.
+ */
+export function normalizeAtTimestamp(at) {
+  const raw = String(at ?? "").trim();
+  if (!raw) throw new Error("`at` must be a non-empty date or ISO 8601 timestamp.");
+  let parsed;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    parsed = new Date(`${raw}T23:59:59.999+07:00`);
+  } else {
+    parsed = new Date(raw);
+  }
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error(`Invalid \`at\` timestamp: "${raw}". Use YYYY-MM-DD or ISO 8601 format (e.g. 2026-02-15 or 2026-02-15T14:00:00Z).`);
+  }
+  return parsed.toISOString();
+}
+
+/**
+ * Phân giải `ref` hoặc mốc thời gian `at` thành commit SHA (và metadata commit nếu dùng `at`).
+ * - Nếu có `ref` (hoặc không có `at`): trả `{ ref: a.ref, resolved_commit: null }`.
+ * - Nếu chỉ có `at`: tra commit mới nhất trước/tại thời điểm `until` trên branch (mặc định default branch)
+ *   và trả `{ ref: c.sha, resolved_commit: { sha, date, message, url } }`.
+ */
+export async function resolveRefAt(t, a) {
+  if (a.ref) return { ref: a.ref, resolved_commit: null };
+  if (a.at === undefined || a.at === null || String(a.at).trim() === "") {
+    return { ref: undefined, resolved_commit: null };
+  }
+  const until = normalizeAtTimestamp(a.at);
+  const sha = a.branch || undefined;
+  const list = await gh(t, "GET", `${R(a)}/commits${qs({ sha, until, per_page: 1 })}`);
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new Error(`No commits found in ${a.owner}/${a.repo}${sha ? ` on branch "${sha}"` : ""} at or before ${until}.`);
+  }
+  const c = list[0];
+  return {
+    ref: c.sha,
+    resolved_commit: {
+      sha: c.sha,
+      date: c.commit?.committer?.date || c.commit?.author?.date || null,
+      message: c.commit?.message || null,
+      url: c.html_url || null,
+      requested_at: String(a.at).trim(),
+      resolved_until: until,
+    },
+  };
+}
+
 /** SHA đầu branch, null nếu branch chưa tồn tại. */
 export async function branchHead(t, a, branch) {
   try {

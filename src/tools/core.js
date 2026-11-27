@@ -1,6 +1,6 @@
 /** Nhóm "core": repo, file, branch, commit, push, lịch sử commit. */
 import { cfg } from "../config.js";
-import { tool, gh, ep, qs, R, cleanPath, toB64, need, defaultBranch, branchHead, pushRef, obj, OWNER, REPO, BRANCH, ENCODING } from "../github.js";
+import { tool, gh, ep, qs, R, cleanPath, toB64, need, defaultBranch, resolveRefAt, branchHead, pushRef, obj, OWNER, REPO, BRANCH, ENCODING } from "../github.js";
 
 const countOcc = (text, sub) => {
   let n = 0;
@@ -87,12 +87,14 @@ export const CORE_TOOLS = [
 
   tool(
     "list_files",
-    "Browse the file tree of a repository. Lists one directory, or the whole tree below `path` when recursive=true.",
+    "Browse the file tree of a repository. Lists one directory, or the whole tree below `path` when recursive=true. Optionally pass `at` (date YYYY-MM-DD or ISO 8601 timestamp) to inspect the repository as it existed at that point in time.",
     {
       owner: OWNER,
       repo: REPO,
       path: { type: "string", description: "Directory path, empty for repo root." },
       ref: { type: "string", description: "Branch, tag or commit SHA. Defaults to the default branch." },
+      at: { type: "string", description: "Optional date (YYYY-MM-DD, treated as end-of-day UTC+7) or ISO 8601 timestamp to browse files as of that time (ignored if `ref` is set)." },
+      branch: { type: "string", description: "Optional branch name when resolving `at` (defaults to the default branch)." },
       recursive: { type: "boolean", description: "List all files below path (default false)." },
       max_entries: { type: "integer", description: "Cap for recursive listing, default 2000." },
     },
@@ -100,12 +102,20 @@ export const CORE_TOOLS = [
     async (a, t) => {
       need(a, "owner", "repo");
       const prefix = (a.path || "").replace(/^\/+|\/+$/g, "");
+      const resolved = await resolveRefAt(t, a);
       if (!a.recursive) {
-        const data = await gh(t, "GET", `${R(a)}/contents${prefix ? "/" + ep(prefix) : ""}${qs({ ref: a.ref })}`);
-        const map = (i) => ({ name: i.name, path: i.path, type: i.type === "dir" ? "dir" : i.type, size: i.size, sha: i.sha });
+        const data = await gh(t, "GET", `${R(a)}/contents${prefix ? "/" + ep(prefix) : ""}${qs({ ref: resolved.ref })}`);
+        const map = (i) => ({
+          name: i.name,
+          path: i.path,
+          type: i.type === "dir" ? "dir" : i.type,
+          size: i.size,
+          sha: i.sha,
+          ...(resolved.resolved_commit ? { resolved_commit: resolved.resolved_commit } : {}),
+        });
         return Array.isArray(data) ? data.map(map) : map(data);
       }
-      const ref = a.ref || (await defaultBranch(t, a));
+      const ref = resolved.ref || (await defaultBranch(t, a));
       const c = await gh(t, "GET", `${R(a)}/commits/${ep(ref)}`);
       const tree = await gh(t, "GET", `${R(a)}/git/trees/${c.commit.tree.sha}?recursive=1`);
       let items = tree.tree;
@@ -114,6 +124,7 @@ export const CORE_TOOLS = [
       return {
         ref,
         commit: c.sha,
+        ...(resolved.resolved_commit ? { resolved_commit: resolved.resolved_commit } : {}),
         truncated: !!tree.truncated || items.length > cap,
         total: items.length,
         entries: items.slice(0, cap).map((i) => ({ path: i.path, type: i.type === "tree" ? "dir" : "file", size: i.size, sha: i.sha })),
@@ -124,12 +135,14 @@ export const CORE_TOOLS = [
 
   tool(
     "read_file",
-    "Read a file's content from a repository (text returned as-is; binary files return metadata unless as_base64=true). Also returns the blob sha needed for update/delete.",
+    "Read a file's content from a repository (text returned as-is; binary files return metadata unless as_base64=true). Also returns the blob sha needed for update/delete. Optionally pass `at` (date YYYY-MM-DD or ISO 8601 timestamp) to read the file as it existed at that point in time.",
     {
       owner: OWNER,
       repo: REPO,
       path: { type: "string", description: "File path, e.g. src/index.js" },
       ref: { type: "string", description: "Branch, tag or commit SHA. Defaults to the default branch." },
+      at: { type: "string", description: "Optional date (YYYY-MM-DD, treated as end-of-day UTC+7) or ISO 8601 timestamp to read the file as of that time (ignored if `ref` is set)." },
+      branch: { type: "string", description: "Optional branch name when resolving `at` (defaults to the default branch)." },
       start_line: { type: "integer", description: "1-based first line to return (optional)." },
       end_line: { type: "integer", description: "1-based last line to return (optional)." },
       lines: { type: "array", items: { type: "integer" }, description: "Optional 1-based line numbers to read (overrides start_line/end_line)." },
@@ -140,13 +153,20 @@ export const CORE_TOOLS = [
     ["owner", "repo", "path"],
     async (a, t) => {
       need(a, "owner", "repo", "path");
-      const data = await gh(t, "GET", `${R(a)}/contents/${ep(a.path)}${qs({ ref: a.ref })}`);
+      const resolved = await resolveRefAt(t, a);
+      const data = await gh(t, "GET", `${R(a)}/contents/${ep(a.path)}${qs({ ref: resolved.ref })}`);
       if (Array.isArray(data)) throw new Error(`"${a.path}" is a directory — use list_files.`);
       if (data.type !== "file") return { path: data.path, type: data.type, note: "Not a regular file (symlink/submodule).", target: data.target || data.submodule_git_url };
       let buf;
       if (data.encoding === "base64" && data.content) buf = Buffer.from(data.content, "base64");
       else buf = Buffer.from((await gh(t, "GET", `${R(a)}/git/blobs/${data.sha}`)).content, "base64"); // file > 1MB
-      const meta = { path: data.path, sha: data.sha, size: buf.length, ref: a.ref || "(default branch)" };
+      const meta = {
+        path: data.path,
+        sha: data.sha,
+        size: buf.length,
+        ref: resolved.ref || "(default branch)",
+        ...(resolved.resolved_commit ? { resolved_commit: resolved.resolved_commit } : {}),
+      };
       const binary = buf.subarray(0, 8000).includes(0);
       if (a.as_base64) {
         if (buf.length > 2 * 1024 * 1024) return { ...meta, note: "File larger than 2MB, not returned." };

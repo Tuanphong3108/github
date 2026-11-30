@@ -346,6 +346,10 @@ try {
   const nf = await run("get_issue", { ...O, number: 404 }, [{ method: "GET", path: `${P}/issues/404`, status: 404, reply: { message: "Not Found" } }]);
   assert.equal(nf.isError, true);
   assert.match(nf.content[0].text, /GitHub API 404.*Not Found/);
+  const noScope = await run("create_file", { ...O, path: ".github/workflows/ci.yml", content: "on: push" }, [{ method: "PUT", path: `${P}/contents/.github/workflows/ci.yml`, status: 404, reply: { message: "refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope" } }]);
+  assert.equal(noScope.isError, true);
+  assert.match(noScope.content[0].text, /HINT: this token lacks the `workflow` scope/);
+  assert.ok(!/HINT/.test(nf.content[0].text), "lỗi khác không được kèm gợi ý scope");
   const miss = await run("create_issue", O, []);
   assert.match(miss.content[0].text, /Missing required argument\(s\): title/);
   ok("Lỗi GitHub (404) và thiếu tham số được báo rõ");

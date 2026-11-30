@@ -21,7 +21,8 @@ const OPTIONAL = [
   "PORT",
 ];
 
-export const DEFAULT_SCOPES = "repo";
+// repo: mọi tool. workflow: bắt buộc để tạo/sửa/xoá file trong .github/workflows/ (GitHub từ chối nếu thiếu).
+export const DEFAULT_SCOPES = "repo workflow";
 
 /** Nạp cấu hình từ một object env. Ném lỗi nếu thiếu biến bắt buộc. */
 export function configure(env) {

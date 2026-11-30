@@ -12,7 +12,7 @@ import { getTools } from "./tools/index.js";
 
 export { configure, getConfig };
 
-const SERVER_INFO = { name: "github-remote-repository", title: "Github Remote Repository", version: "1.7.0" };
+const SERVER_INFO = { name: "github-remote-repository", title: "Github Remote Repository", version: "1.8.0" };
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /* ------------------------------------------------------------------ sealing */
@@ -119,7 +119,7 @@ async function handleRpc(msg, token, base) {
           ],
         },
         instructions:
-          "GitHub tools. Files/commits: create_file/update_file/delete_file commit straight to a branch; for multi-file changes use commit_changes then push_changes; browse history with list_commits/get_commit. Issues & pull requests: create_issue, update_issue (close/label/assign), create_pull_request, create_pull_request_review, merge_pull_request. Actions & releases: list_workflow_runs, list_run_jobs, get_job_logs (read failures), rerun_workflow, dispatch_workflow, create_release, upload_release_asset. Admin: webhooks, branch protection/rulesets, security alerts, repo settings. Ask for confirmation before destructive actions (merge, delete, force push, settings changes).",
+          "GitHub tools. Files/commits: create_file/update_file/delete_file commit straight to a branch; for multi-file changes use commit_changes then push_changes; browse history with list_commits/get_commit. Issues & pull requests: create_issue, update_issue (close/label/assign), create_pull_request, create_pull_request_review, merge_pull_request. Actions & releases: list_workflow_runs, list_run_jobs, get_job_logs (read failures), rerun_workflow, dispatch_workflow, create_release, upload_release_asset. Admin: webhooks, branch protection/rulesets, security alerts, repo settings. Workflow files (.github/workflows/*.yml) can be created/edited with create_file, edit_file, update_file or commit_changes; after changing one, check it with list_workflows / dispatch_workflow / list_run_jobs / get_job_logs. Ask for confirmation before destructive actions (merge, delete, force push, settings changes).",
       });
     }
     case "ping":

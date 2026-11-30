@@ -146,7 +146,7 @@ Bấm **Tiếp theo** → đăng nhập GitHub → Authorize.
 | `MCP_CLIENT_ID` / `MCP_CLIENT_SECRET` | ✓ | Cặp bạn điền vào Gemini |
 | `SESSION_SECRET` | khuyến nghị | Khoá mã hoá token. Đổi = phải kết nối lại |
 | `PUBLIC_URL` | | URL https công khai, không có `/` cuối. Bỏ trống thì suy từ request (Workers: không cần) |
-| `GITHUB_SCOPES` | | Mặc định `repo` (đủ cho cả 72 tool). Thêm `workflow` nếu cần **sửa file** trong `.github/workflows` |
+| `GITHUB_SCOPES` | | Mặc định `repo workflow`. `repo` đủ cho mọi tool; `workflow` là bắt buộc để **tạo/sửa/xoá file** trong `.github/workflows/`. Đặt `GITHUB_SCOPES=repo` nếu muốn cấm Gemini đụng vào workflow. Đổi scope thì phải kết nối lại (xem dưới) |
 | `TOOL_GROUPS` | | Nhóm tool bật, phân cách bằng phẩy: `core`, `issues`, `actions`, `admin`, hoặc `all` (mặc định). VD `core,issues` để Gemini chỉ thấy ít tool hơn |
 | `GITHUB_UPLOADS_URL` | | Chỉ để test/GitHub Enterprise, mặc định `https://uploads.github.com` |
 | `ALLOWED_REDIRECT_URIS` | | Danh sách (phẩy) prefix redirect URI cho phép. Trống = mọi https |
@@ -161,9 +161,15 @@ npm test
 - `test/smoke.mjs`: dựng GitHub giả in-memory, chạy server thật, đi hết luồng OAuth (PKCE) và các tool `core`.
 - `test/tools.mjs`: mock GitHub kiểm tra các tool `issues` / `actions` / `admin` gọi **đúng method, đường dẫn, query, body** và xử lý kết quả/lỗi. Muốn thử bản Worker trên runtime thật: chạy `wrangler dev` với các `--var` trỏ `GITHUB_API_URL`/`GITHUB_WEB_URL` về `http://127.0.0.1:<MOCK_PORT>`, rồi `SMOKE_BASE=http://127.0.0.1:<port> MOCK_PORT=<MOCK_PORT> node test/smoke.mjs`.
 
+## Sửa workflow (`.github/workflows/*.yml`)
+
+Dùng chính các tool file: `create_file`, `edit_file` (sửa một đoạn), `update_file`, `commit_changes`. GitHub chỉ cho phép khi token có scope `workflow`, scope này nằm trong mặc định. Sau khi sửa, Gemini kiểm tra bằng `list_workflows`, `dispatch_workflow`, `list_run_jobs`, `get_job_logs`.
+
+Nếu trước đây bạn đã kết nối khi scope chỉ có `repo`, token cũ **không** có `workflow`: gỡ connector trong Gemini rồi thêm lại và bấm Authorize (GitHub sẽ hỏi quyền mới). Thiếu scope thì tool báo lỗi kèm gợi ý này.
+
 ## Bảo mật
 
-- Quyền thực tế = quyền của tài khoản GitHub bạn đăng nhập, trong phạm vi scope `repo`. Scope `repo` cho phép ghi **mọi** repo của bạn, nên chỉ chia sẻ `MCP_CLIENT_SECRET` với Gemini.
+- Quyền thực tế = quyền của tài khoản GitHub bạn đăng nhập, trong phạm vi scope `repo workflow`. Scope `workflow` cho phép sửa cả file CI, vốn chạy được code (và đọc secrets của repo), nên hãy xem lại diff khi Gemini đổi workflow. Scope `repo` cho phép ghi **mọi** repo của bạn, nên chỉ chia sẻ `MCP_CLIENT_SECRET` với Gemini.
 - Auth code sống 5 phút, state 10 phút; token không hết hạn (như token OAuth App của GitHub). Muốn thu hồi: Settings → Applications → Authorized OAuth Apps → Revoke, hoặc đổi `SESSION_SECRET`.
 - Nhiều tool có thể **không hoàn tác** (`merge_pull_request`, `delete_*`, `update_branch_protection`, `update_repo_settings`, `push_changes force`). Chúng được đánh dấu `destructiveHint` để client có thể hỏi xác nhận, và nên dặn Gemini hỏi lại trước khi chạy.
 - `force=true` ở `push_changes` ghi đè lịch sử branch, chỉ dùng khi chắc chắn.

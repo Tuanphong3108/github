@@ -220,6 +220,7 @@ try {
   /* --- discovery + auth guard --- */
   const meta = await (await fetch(`${base}/.well-known/oauth-authorization-server`)).json();
   assert.equal(meta.token_endpoint, `${base}/token`);
+  assert.deepEqual(meta.scopes_supported, ["repo", "workflow"], "scope mặc định phải gồm workflow");
   const prm = await (await fetch(`${base}/.well-known/oauth-protected-resource`)).json();
   assert.equal(prm.resource, `${base}/mcp`);
   ok("OAuth metadata");

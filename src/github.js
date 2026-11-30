@@ -26,7 +26,10 @@ export async function gh(token, method, path, body, opts = {}) {
     data = text;
   }
   if (!res.ok) {
-    const detail = data && typeof data === "object" ? data.message || JSON.stringify(data) : text || res.statusText;
+    let detail = data && typeof data === "object" ? data.message || JSON.stringify(data) : text || res.statusText;
+    if (/workflow[`'" ]*scope/i.test(detail)) {
+      detail += " — HINT: this token lacks the `workflow` scope, which GitHub requires to create/edit/delete files in .github/workflows/. Reconnect the connector (remove it, add it again, approve the new permission) and make sure GITHUB_SCOPES on the server includes `workflow`.";
+    }
     throw Object.assign(new Error(`GitHub API ${res.status} on ${method} ${path.split("?")[0]}: ${detail}`), { status: res.status, data });
   }
   return data;

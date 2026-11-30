@@ -85,7 +85,8 @@ const mock = http.createServer(async (req, res) => {
   if ((x = rest.match(/^\/contents\/?(.*)$/))) {
     const fp = decodeURIComponent(x[1]);
     if (req.method === "GET") {
-      const head = refs.get(url.searchParams.get("ref") || "main");
+      const ref = url.searchParams.get("ref") || "main";
+      const head = refs.get(ref) || (commits.has(ref) ? ref : null); // ref có thể là tên branch hoặc SHA commit
       if (!head) return nf();
       const t = treeOf(head);
       if (t.has(fp)) return json(200, { type: "file", name: fp.split("/").pop(), path: fp, sha: t.get(fp), size: unb64(blobs.get(t.get(fp))).length, encoding: "base64", content: blobs.get(t.get(fp)) });
